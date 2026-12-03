@@ -12,50 +12,56 @@
 
 ## Rotas
 
-Coluna **Funciona**: `sim` para as rotas que já respondem nesta etapa. Todas as rotas abaixo estão implementadas.
+Coluna **Funciona**: `sim` quando a rota está implementada e coberta pelos testes automatizados (`./mvnw test`, em `src/test/java/api/ApiIntegracaoTest.java`). Todas as 19 rotas abaixo respondem.
+
+As listagens são paginadas: devolvem `PaginaDTO` (`conteudo`, `pagina`, `tamanho`, `totalElementos`, `totalPaginas`), aceitam `page`, `size` e `sort` e têm filtros opcionais (ver o README).
 
 ### Profissionais
 
 | Verbo | Caminho | O que faz | Entrada | Saída | Sucesso | Erros | Funciona |
 |---|---|---|---|---|---|---|---|
 | `POST` | `/profissionais` | Cadastra um profissional. Recusa registro profissional repetido | `ProfissionalRequestDTO` | `ProfissionalResponseDTO` | `201` | `400` | sim |
-| `GET` | `/profissionais` | Lista os profissionais | Nenhuma | `PaginaDTO` de `ProfissionalResponseDTO` | `200` | Nenhum | sim |
+| `GET` | `/profissionais?nome=&especialidade=` | Lista os profissionais, com filtros opcionais | Nenhuma | `PaginaDTO` de `ProfissionalResponseDTO` | `200` | `400` (sort inválido) | sim |
 | `GET` | `/profissionais/{id}` | Busca um profissional | Nenhuma | `ProfissionalResponseDTO` | `200` | `404` | sim |
 | `PUT` | `/profissionais/{id}` | Atualiza um profissional. O registro não pode ser o de outro profissional | `ProfissionalRequestDTO` | `ProfissionalResponseDTO` | `200` | `400`, `404` | sim |
 | `DELETE` | `/profissionais/{id}` | Remove um profissional. Não remove quem já tem consultas | Nenhuma | Nenhuma | `204` | `400`, `404` | sim |
+| `GET` | `/profissionais/{id}/horarios-livres?data=` | **Carta C1.** Horários livres do profissional no dia: cruza o expediente (R3), as consultas agendadas (R1) e os feriados da BrasilAPI (R5) | Nenhuma | `HorariosLivresDTO` | `200` | `400`, `404` | sim |
 
 ### Pacientes
 
 | Verbo | Caminho | O que faz | Entrada | Saída | Sucesso | Erros | Funciona |
 |---|---|---|---|---|---|---|---|
 | `POST` | `/pacientes` | Cadastra um paciente. Sem paciente não há consulta | `PacienteRequestDTO` | `PacienteResponseDTO` | `201` | `400` | sim |
-| `GET` | `/pacientes` | Lista os pacientes | Nenhuma | `PaginaDTO` de `PacienteResponseDTO` | `200` | Nenhum | sim |
+| `GET` | `/pacientes?nome=&email=` | Lista os pacientes, com filtros opcionais | Nenhuma | `PaginaDTO` de `PacienteResponseDTO` | `200` | `400` (sort inválido) | sim |
 | `GET` | `/pacientes/{id}` | Busca um paciente | Nenhuma | `PacienteResponseDTO` | `200` | `404` | sim |
 | `PUT` | `/pacientes/{id}` | Atualiza um paciente | `PacienteRequestDTO` | `PacienteResponseDTO` | `200` | `400`, `404` | sim |
+| `DELETE` | `/pacientes/{id}` | Remove um paciente. Não remove quem já tem consultas | Nenhuma | Nenhuma | `204` | `400`, `404` | sim |
 
 ### Consultas
 
-As rotas de marcar e cancelar nascem das regras de negócio do README e já funcionam.
+As rotas de marcar, remarcar e cancelar nascem das regras de negócio do README.
 
 | Verbo | Caminho | O que faz | Regra | Entrada | Saída | Sucesso | Erros | Funciona |
 |---|---|---|---|---|---|---|---|---|
-| `POST` | `/consultas` | Marca uma consulta | R1, R2 e R3 | `ConsultaRequestDTO` | `ConsultaResponseDTO` | `201` | `400`, `404` | sim |
-| `GET` | `/consultas` | Lista as consultas, da mais próxima para a mais distante | Nenhuma | Nenhuma | `PaginaDTO` de `ConsultaResponseDTO` | `200` | Nenhum | sim |
+| `POST` | `/consultas` | Marca uma consulta | R1, R2, R3 e R5 | `ConsultaRequestDTO` | `ConsultaResponseDTO` | `201` | `400`, `404` | sim |
+| `GET` | `/consultas?status=&pacienteId=&profissionalId=&de=&ate=` | Lista as consultas, da mais próxima para a mais distante, com filtros opcionais | Nenhuma | Nenhuma | `PaginaDTO` de `ConsultaResponseDTO` | `200` | `400` (parâmetro inválido) | sim |
 | `GET` | `/consultas/{id}` | Busca uma consulta | Nenhuma | Nenhuma | `ConsultaResponseDTO` | `200` | `404` | sim |
 | `PUT` | `/consultas/{id}/cancelar` | Cancela a consulta e libera o horário | R4 | Nenhuma | `ConsultaResponseDTO` | `200` | `400`, `404` | sim |
 | `PUT` | `/consultas/{id}/concluir` | Registra que o paciente foi atendido (`REALIZADA`). Só consulta agendada | Nenhuma | Nenhuma | `ConsultaResponseDTO` | `200` | `400`, `404` | sim |
+| `PUT` | `/consultas/{id}` | Remarca uma consulta agendada | R1, R2, R3, R4 e R5 | `ConsultaRequestDTO` | `ConsultaResponseDTO` | `200` | `400`, `404` | sim |
+| `DELETE` | `/consultas/{id}` | Remove uma consulta cancelada (agendada driblaria a R4; realizada é histórico) | Nenhuma | Nenhuma | Nenhuma | `204` | `400`, `404` | sim |
 
-### Rotas acrescentadas no Projeto Final
+### Estatísticas (aplicação prática: visualização de dados)
 
-| Verbo | Caminho | O que faz | Sucesso | Erros |
-|---|---|---|---|---|
-| `DELETE` | `/pacientes/{id}` | Remove paciente sem consultas | `204` | `400`, `404` |
-| `PUT` | `/consultas/{id}` | Remarca uma consulta agendada (R1 a R5) | `200` | `400`, `404` |
-| `DELETE` | `/consultas/{id}` | Remove uma consulta cancelada | `204` | `400`, `404` |
-| `GET` | `/profissionais/{id}/horarios-livres?data=` | Horários livres, com feriados da BrasilAPI | `200` | `400`, `404` |
-| `GET` | `/estatisticas/consultas?de=&ate=` | Totais por status e especialidade | `200` | `400` |
+| Verbo | Caminho | O que faz | Entrada | Saída | Sucesso | Erros | Funciona |
+|---|---|---|---|---|---|---|---|
+| `GET` | `/estatisticas/consultas?de=&ate=` | Total, por status, por especialidade e taxa de cancelamento. Período opcional | Nenhuma | `EstatisticasDTO` | `200` | `400` | sim |
 
-As três listagens agora são paginadas: devolvem `PaginaDTO` (`conteudo`, `pagina`, `tamanho`, `totalElementos`, `totalPaginas`), aceitam `page`, `size` e `sort` e têm filtros opcionais (ver o README). `POST /consultas` também aplica a R5: `R5: a clínica não atende em feriado nacional (<nome>)`.
+### Serviço externo consumido (carta C1)
+
+| Verbo | Endereço | Para quê | Se falhar |
+|---|---|---|---|
+| `GET` | `https://brasilapi.com.br/api/feriados/v1/{ano}` | Os feriados nacionais do ano, usados na R5 e em `horarios-livres` | Timeout de 2 s (conexão) e 3 s (leitura); log `WARN`; a API usa a tabela local dos feriados de data fixa e responde normalmente |
 
 ## DTOs
 
@@ -67,6 +73,9 @@ As três listagens agora são paginadas: devolvem `PaginaDTO` (`conteudo`, `pagi
 | `PacienteResponseDTO` | saída | `id`, `nome`, `email`, `telefone` | Nenhuma |
 | `ConsultaRequestDTO` | entrada | `pacienteId`, `profissionalId`, `dataHora` | os três obrigatórios; `dataHora` no futuro |
 | `ConsultaResponseDTO` | saída | `id`, `paciente`, `profissional`, `dataHora`, `status` | Nenhuma. `status` é `AGENDADA`, `CANCELADA` ou `REALIZADA`, e muda pelas regras R4 e pela conclusão |
+| `HorariosLivresDTO` | saída | `profissional`, `data`, `clinicaAberta`, `feriado`, `feriadosVerificados`, `fonteFeriados`, `horarios` | Nenhuma. `feriadosVerificados` é `false` quando a BrasilAPI não respondeu |
+| `EstatisticasDTO` | saída | `total`, `porStatus`, `porEspecialidade`, `taxaCancelamentoPercentual` | Nenhuma |
+| `PaginaDTO<T>` | saída | `conteudo`, `pagina`, `tamanho`, `totalElementos`, `totalPaginas` | Nenhuma |
 
 ## Exemplos
 
@@ -190,14 +199,15 @@ As mensagens de cada regra:
 
 | Regra | Rota | Mensagem |
 |---|---|---|
-| R1 | `POST /consultas` | `R1: o profissional <nome> já tem uma consulta agendada nesse horário` |
-| R2 | `POST /consultas` | `R2: o paciente já tem uma consulta agendada em <especialidade>. Cancele ou espere ela acontecer para marcar outra` |
-| R3 | `POST /consultas` | `R3: a clínica atende de segunda a sexta, das 08:00 às 18:00, em horários de 30 em 30 minutos (o último começa às 17:30)` |
-| R4 | `PUT /consultas/{id}/cancelar` | `R4: a consulta só pode ser cancelada com pelo menos 2 horas de antecedência` |
+| R1 | `POST /consultas`, `PUT /consultas/{id}` | `R1: o profissional <nome> já tem uma consulta agendada nesse horário` |
+| R2 | `POST /consultas`, `PUT /consultas/{id}` | `R2: o paciente já tem uma consulta agendada em <especialidade>. Cancele ou espere ela acontecer para marcar outra` |
+| R3 | `POST /consultas`, `PUT /consultas/{id}` | `R3: a clínica atende de segunda a sexta, das 08:00 às 18:00, em horários de 30 em 30 minutos (o último começa às 17:30)` |
+| R4 | `PUT /consultas/{id}/cancelar`, `PUT /consultas/{id}` | `R4: a consulta só pode ser cancelada ou remarcada com pelo menos 2 horas de antecedência` |
+| R5 | `POST /consultas`, `PUT /consultas/{id}` | `R5: a clínica não atende em feriado nacional (<nome do feriado>)` |
 
 | Status | Quando acontece neste projeto |
 |---|---|
 | `400` | JSON ilegível, data fora do formato `yyyy-MM-ddTHH:mm:ss` ou campo inválido no DTO de entrada |
-| `400` | Regra R1, R2, R3 ou R4 violada. A `mensagem` explica a regra |
+| `400` | Regra R1, R2, R3, R4 ou R5 violada. A `mensagem` explica a regra |
 | `400` | Registro profissional repetido, remoção de profissional que já tem consultas, ou cancelar e concluir uma consulta que não está mais `AGENDADA` |
 | `404` | Id de profissional, paciente ou consulta que não existe. Em `POST /consultas`, vale também para o `pacienteId` e o `profissionalId` do corpo |
