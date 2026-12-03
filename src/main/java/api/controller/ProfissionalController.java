@@ -35,7 +35,11 @@ import api.dto.ProfissionalResponseDTO;
 import api.service.ProfissionalService;
 
 // CAMADA: Controller
-// RESPONSABILIDADE: rotas de /profissionais.
+// RESPONSABILIDADE: rotas de /profissionais: recebe o DTO, chama o ProfissionalService
+//                   (e o AgendaService, na rota da carta C1) e devolve o DTO de saída.
+// ROTAS ATENDIDAS: POST /profissionais, GET /profissionais, GET /profissionais/{id},
+//                  PUT /profissionais/{id}, DELETE /profissionais/{id} e
+//                  GET /profissionais/{id}/horarios-livres (carta C1).
 // SITUAÇÃO: implementada.
 @Tag(name = "Profissionais", description = "Cadastro e consulta dos profissionais que atendem na clínica")
 @RestController
@@ -111,10 +115,19 @@ public class ProfissionalController {
         return ResponseEntity.noContent().build();
     }
 
-    @Operation(summary = "Horários livres do profissional num dia",
-            description = "Combina a agenda da clínica com os feriados nacionais da BrasilAPI.")
+    @Operation(summary = "Horários livres do profissional num dia (carta C1)",
+            description = "Combina três coisas: o expediente da clínica (R3), as consultas já agendadas do profissional (R1) "
+                    + "e os feriados nacionais, que vêm da BrasilAPI (R5). Se a BrasilAPI não responder, a rota continua "
+                    + "funcionando com a tabela local dos feriados de data fixa e avisa em \"fonteFeriados\".")
+    @ApiResponse(responseCode = "200", description = "Agenda do dia: lista vazia quando a clínica está fechada")
+    @ApiResponse(responseCode = "400", description = "Data ausente ou fora do formato yyyy-MM-dd",
+            content = @Content(schema = @Schema(implementation = ErroDTO.class)))
+    @ApiResponse(responseCode = "404", description = "Não existe profissional com esse id",
+            content = @Content(schema = @Schema(implementation = ErroDTO.class)))
     @GetMapping("/{id}/horarios-livres")
-    public HorariosLivresDTO horariosLivres(@PathVariable Long id,
+    public HorariosLivresDTO horariosLivres(
+            @Parameter(description = "Id do profissional", example = "1") @PathVariable Long id,
+            @Parameter(description = "Dia da agenda", example = "2027-09-06")
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate data) {
         return agendaService.horariosLivres(id, data);
     }

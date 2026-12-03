@@ -34,7 +34,9 @@ import api.dto.ErroDTO;
 import api.service.ConsultaService;
 
 // CAMADA: Controller
-// RESPONSABILIDADE: rotas de /consultas.
+// RESPONSABILIDADE: rotas de /consultas: recebe o DTO, chama o ConsultaService e devolve o DTO de saída.
+// ROTAS ATENDIDAS: POST /consultas, GET /consultas, GET /consultas/{id}, PUT /consultas/{id},
+//                  PUT /consultas/{id}/cancelar, PUT /consultas/{id}/concluir e DELETE /consultas/{id}.
 // SITUAÇÃO: implementada.
 @Tag(name = "Consultas", description = "Marcação, consulta, cancelamento e conclusão de consultas, com as regras R1 a R5")
 @RestController
@@ -50,9 +52,10 @@ public class ConsultaController {
     @Operation(summary = "Marca uma consulta",
             description = "R1: o profissional não pode ter duas consultas no mesmo horário. "
                     + "R2: o paciente só pode ter uma consulta agendada por especialidade. "
-                    + "R3: atendimento de segunda a sexta, das 08:00 às 18:00, de 30 em 30 minutos.")
+                    + "R3: atendimento de segunda a sexta, das 08:00 às 18:00, de 30 em 30 minutos. "
+                    + "R5 (carta C1): não há atendimento em feriado nacional, consultado na BrasilAPI.")
     @ApiResponse(responseCode = "201", description = "Consulta marcada, com status AGENDADA")
-    @ApiResponse(responseCode = "400", description = "Corpo inválido, ou regra R1, R2 ou R3 violada (a mensagem diz qual)",
+    @ApiResponse(responseCode = "400", description = "Corpo inválido, ou regra R1, R2, R3 ou R5 violada (a mensagem diz qual)",
             content = @Content(schema = @Schema(implementation = ErroDTO.class)))
     @ApiResponse(responseCode = "404", description = "O paciente ou o profissional não existe",
             content = @Content(schema = @Schema(implementation = ErroDTO.class)))
@@ -110,15 +113,29 @@ public class ConsultaController {
         return service.concluir(id);
     }
 
-    @Operation(summary = "Remarca uma consulta agendada", description = "Valem R1, R2, R3, R4 e R5.")
+    @Operation(summary = "Remarca uma consulta agendada", description = "Troca o horário (e, se quiser, o profissional). "
+            + "Valem R1, R2, R3 e R5 para o horário novo, e R4: só remarca com pelo menos 2 horas de antecedência.")
+    @ApiResponse(responseCode = "200", description = "Consulta remarcada")
+    @ApiResponse(responseCode = "400", description = "Corpo inválido, consulta que não está mais agendada, ou regra violada",
+            content = @Content(schema = @Schema(implementation = ErroDTO.class)))
+    @ApiResponse(responseCode = "404", description = "A consulta, o paciente ou o profissional não existe",
+            content = @Content(schema = @Schema(implementation = ErroDTO.class)))
     @PutMapping("/{id}")
-    public ConsultaResponseDTO atualizar(@PathVariable Long id, @Valid @RequestBody ConsultaRequestDTO dto) {
+    public ConsultaResponseDTO atualizar(
+            @Parameter(description = "Id da consulta", example = "1") @PathVariable Long id,
+            @Valid @RequestBody ConsultaRequestDTO dto) {
         return service.atualizar(id, dto);
     }
 
-    @Operation(summary = "Remove uma consulta cancelada")
+    @Operation(summary = "Remove uma consulta cancelada", description = "Agendada não remove (driblaria a R4) e realizada é histórico.")
+    @ApiResponse(responseCode = "204", description = "Consulta removida")
+    @ApiResponse(responseCode = "400", description = "A consulta não está cancelada",
+            content = @Content(schema = @Schema(implementation = ErroDTO.class)))
+    @ApiResponse(responseCode = "404", description = "Não existe consulta com esse id",
+            content = @Content(schema = @Schema(implementation = ErroDTO.class)))
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> remover(@PathVariable Long id) {
+    public ResponseEntity<Void> remover(
+            @Parameter(description = "Id da consulta", example = "1") @PathVariable Long id) {
         service.remover(id);
         return ResponseEntity.noContent().build();
     }

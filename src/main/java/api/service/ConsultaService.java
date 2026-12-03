@@ -20,9 +20,11 @@ import api.repository.PacienteRepository;
 import api.repository.ProfissionalRepository;
 
 // CAMADA: Service
-// RESPONSABILIDADE: marcar, listar, cancelar e concluir consultas.
-//                   REGRAS: R1 (horário do profissional), R2 (uma consulta por
-//                   especialidade), R3 (expediente), R5 (feriado) e R4 (antecedência do cancelamento).
+// RESPONSABILIDADE: marcar, listar, buscar, remarcar, cancelar, concluir e remover consultas.
+// REGRAS: R1 (profissional sem duas consultas no mesmo horário), R2 (uma consulta
+//         agendada por especialidade), R3 (expediente), R4 (2 horas de antecedência
+//         para cancelar ou remarcar) e R5 (sem atendimento em feriado, carta C1).
+// ROTAS ATENDIDAS: todas as de /consultas em docs/contrato-da-api.md.
 // SITUAÇÃO: implementada.
 @Service
 public class ConsultaService {
@@ -151,7 +153,7 @@ public class ConsultaService {
     private void exigirAntecedencia(Consulta consulta) {
         if (consulta.getDataHora().isBefore(LocalDateTime.now().plus(ANTECEDENCIA_MINIMA))) {
             throw new RegraDeNegocioException(
-                    "R4: a consulta só pode ser cancelada com pelo menos 2 horas de antecedência");
+                    "R4: a consulta só pode ser cancelada ou remarcada com pelo menos 2 horas de antecedência");
         }
     }
 

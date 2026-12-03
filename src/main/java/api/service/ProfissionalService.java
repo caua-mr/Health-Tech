@@ -15,6 +15,8 @@ import api.repository.ProfissionalRepository;
 // CAMADA: Service
 // RESPONSABILIDADE: cadastro de profissionais. Recusa registro repetido e
 //                   não remove quem já tem consultas.
+// REGRAS: nenhuma das R1 a R5 (a especialidade é usada pela R2, no ConsultaService).
+// ROTAS ATENDIDAS: POST, GET, GET /{id}, PUT /{id} e DELETE /{id} de /profissionais.
 // SITUAÇÃO: implementada.
 @Service
 public class ProfissionalService {
