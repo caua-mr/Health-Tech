@@ -13,7 +13,10 @@ import api.repository.ConsultaRepository;
 import api.repository.ProfissionalRepository;
 
 // CAMADA: Service
-// RESPONSABILIDADE: horários livres: junta a agenda da clínica com os feriados.
+// RESPONSABILIDADE: horários livres de um profissional (carta C1): junta o dado
+//                   próprio (expediente e consultas agendadas) com o externo (feriados).
+// REGRAS: usa R1, R3 e R5 para dizer quais horários ainda aceitam marcação.
+// ROTAS ATENDIDAS: GET /profissionais/{id}/horarios-livres.
 // SITUAÇÃO: implementada.
 @Service
 public class AgendaService {
@@ -44,6 +47,6 @@ public class AgendaService {
                 .toList();
 
         return new HorariosLivresDTO(mapper.toResponse(profissional), data, aberta, dia.feriado(),
-                dia.verificado(), livres);
+                dia.verificado(), dia.fonte(), livres);
     }
 }
