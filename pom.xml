@@ -94,6 +94,22 @@
             <!-- A mesma versão do exemplo da Aula 09. -->
             <version>2.9.1</version>
         </dependency>
+
+        <!-- Testes: JUnit 5, MockMvc e Mockito. Só entram no "./mvnw test". -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Testes: um PostgreSQL de verdade que sobe sozinho durante o "./mvnw test",
+             sem Docker. As migrations rodam nele igual rodam no banco do docker-compose. -->
+        <dependency>
+            <groupId>io.zonky.test</groupId>
+            <artifactId>embedded-postgres</artifactId>
+            <version>2.1.0</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
