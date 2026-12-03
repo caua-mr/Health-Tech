@@ -10,7 +10,6 @@ Projeto Final da disciplina de Backend (Engenharia de Software, SATC).
 |---|---|
 | Mateo Ramiro Zapelini | [@mateoramiro](https://github.com/mateoramiro) |
 | Caua Medeiros | [@caua-mr](https://github.com/caua-mr) |
-| NOME COMPLETO | [@USUARIO-DO-3º-INTEGRANTE](https://github.com/USUARIO-DO-3º-INTEGRANTE) |
 
 ## O problema
 
