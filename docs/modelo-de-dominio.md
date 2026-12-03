@@ -33,7 +33,7 @@ A marcação de um paciente com um profissional, num dia e horário.
 | `id` | `Long` | `id` | sim | Gerado pelo banco |
 | `paciente` | `Paciente` | `paciente_id` | sim | O paciente precisa existir. Vale a regra R2 |
 | `profissional` | `Profissional` | `profissional_id` | sim | O profissional precisa existir. Vale a regra R1 |
-| `dataHora` | `LocalDateTime` | `data_hora` | sim | Precisa estar no futuro e dentro do expediente (R3) |
+| `dataHora` | `LocalDateTime` | `data_hora` | sim | Precisa estar no futuro, dentro do expediente (R3) e fora de feriado nacional (R5) |
 | `status` | `StatusConsulta` | `status` | sim | Nasce `AGENDADA`; muda para `CANCELADA` (R4) ou `REALIZADA`. O cliente não controla |
 
 `StatusConsulta` é um enum com três valores: `AGENDADA`, `CANCELADA` e `REALIZADA`. O banco garante isso com um `CHECK`. Só uma consulta `AGENDADA` pode ser cancelada ou concluída; `CANCELADA` e `REALIZADA` são estados finais.
@@ -42,12 +42,12 @@ A marcação de um paciente com um profissional, num dia e horário.
 
 | De | Para | Tipo | No banco | No código |
 |---|---|---|---|---|
-| Consulta | Paciente | muitos para um | `consultas.paciente_id` referencia `pacientes(id)` | `@ManyToOne` em `Consulta` |
-| Consulta | Profissional | muitos para um | `consultas.profissional_id` referencia `profissionais(id)` | `@ManyToOne` em `Consulta` |
+| Consulta | Paciente | muitos para um | FK `fk_consultas_paciente`: `consultas.paciente_id` referencia `pacientes(id)` | `@ManyToOne` em `Consulta`, `@OneToMany(mappedBy = "paciente")` em `Paciente` |
+| Consulta | Profissional | muitos para um | FK `fk_consultas_profissional`: `consultas.profissional_id` referencia `profissionais(id)` | `@ManyToOne` em `Consulta`, `@OneToMany(mappedBy = "profissional")` em `Profissional` |
 
 Entre `Paciente` e `Profissional` o relacionamento é muitos para muitos: um paciente pode ser atendido por vários profissionais, e um profissional atende vários pacientes. A tabela `consultas` resolve isso e ainda guarda o horário e a situação do atendimento.
 
-No Projeto Final, `Profissional` e `Paciente` também têm `@OneToMany` para `Consulta`. A regra R5 (sem atendimento em feriado nacional) usa o `data_hora` e a BrasilAPI, sem tabela nova.
+A regra R5 (sem atendimento em feriado nacional, carta C1) usa o `data_hora` e a BrasilAPI, sem tabela nova: os feriados são dado externo, consultados na hora (com cache por ano) e nunca gravados no banco.
 
 ## Diagrama ER
 
@@ -86,7 +86,8 @@ Como ler: `||--o{` é "um para muitos". Um paciente marca zero ou várias consul
 | R1: o profissional não pode ter duas consultas agendadas no mesmo horário | `profissional_id` + `data_hora` das consultas `AGENDADA` | `ConsultaService.validarMarcacao` e o índice único parcial `uk_consultas_profissional_horario` (V3), que só vale para `AGENDADA`: o horário de uma consulta cancelada volta a ficar livre |
 | R2: o paciente só pode ter uma consulta agendada por especialidade | `paciente_id` + `especialidade` do profissional, nas consultas `AGENDADA` | `ConsultaService.validarMarcacao` |
 | R3: atendimento de segunda a sexta, das 08:00 às 18:00, de 30 em 30 minutos | `data_hora` | `ConsultaService.validarMarcacao` e `Expediente` |
-| R4: cancelamento com pelo menos 2 horas de antecedência | `data_hora` e `status` | `ConsultaService.exigirAntecedencia` |
+| R4: cancelar ou remarcar com pelo menos 2 horas de antecedência | `data_hora` e `status` | `ConsultaService.exigirAntecedencia` |
+| R5: não há atendimento em feriado nacional | `data_hora` + feriados da BrasilAPI (dado externo) | `ConsultaService.validarMarcacao`, com o feriado vindo do `CalendarioService` |
 
 ## Migrations
 
@@ -96,4 +97,4 @@ Todas existem em `src/main/resources/db/migration`, uma tabela por arquivo.
 |---|---|---|
 | V1 | `V1__criar_profissionais.sql` | Tabela `profissionais`, com `registro_profissional` único |
 | V2 | `V2__criar_pacientes.sql` | Tabela `pacientes` |
-| V3 | `V3__criar_consultas.sql` | Tabela `consultas`, com as duas chaves estrangeiras, o `CHECK` do status e o índice único parcial da regra R1 |
+| V3 | `V3__criar_consultas.sql` | Tabela `consultas`, com as chaves estrangeiras `fk_consultas_paciente` e `fk_consultas_profissional`, o `CHECK` do status (`ck_consultas_status`) e o índice único parcial da regra R1 |

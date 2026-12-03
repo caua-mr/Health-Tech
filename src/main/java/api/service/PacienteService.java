@@ -13,7 +13,9 @@ import api.model.Paciente;
 import api.repository.PacienteRepository;
 
 // CAMADA: Service
-// RESPONSABILIDADE: cadastro e consulta de pacientes.
+// RESPONSABILIDADE: cadastro e consulta de pacientes. Não remove quem já tem consultas.
+// REGRAS: nenhuma das R1 a R5 (o paciente é usado pela R2, no ConsultaService).
+// ROTAS ATENDIDAS: todas as de /pacientes em docs/contrato-da-api.md.
 // SITUAÇÃO: implementada.
 @Service
 public class PacienteService {

@@ -2,7 +2,22 @@
 
 Sistema de agendamento para uma clínica de bairro: a recepção marca, remarca e cancela consultas, e o sistema impede conflito de horário, vaga duplicada, consulta fora do expediente e em feriado.
 
-Projeto Final da disciplina de Backend (Engenharia de Software, SATC).
+Projeto Final (N3) da disciplina de Backend (Engenharia de Software, SATC): a API da Etapa 1 evoluída com a carta-desafio **C1, Elo Externo** (integração com a BrasilAPI).
+
+## Índice
+
+- [Integrantes](#integrantes)
+- [O problema](#o-problema)
+- [Tecnologias](#tecnologias)
+- [Limitações](#limitações)
+- [Arquitetura e entidades](#arquitetura-e-entidades)
+- [Rotas](#rotas)
+- [Erros HTTP](#erros-http)
+- [Como executar](#como-executar)
+- [Testes automatizados](#testes-automatizados)
+- [Carta-desafio: C1, Elo Externo](#carta-desafio-c1-elo-externo)
+- [Situação do projeto](#situação-do-projeto)
+- [Documentação](#documentação)
 
 ## Integrantes
 
@@ -13,7 +28,9 @@ Projeto Final da disciplina de Backend (Engenharia de Software, SATC).
 
 ## O problema
 
-**Tema:** Saúde e Bem-Estar. **Aplicação prática:** visualização de dados (estatísticas das consultas).
+**Tema:** Saúde e Bem-Estar. **Aplicação prática:** visualização de dados (estatísticas das consultas, em `GET /estatisticas/consultas`).
+
+**Quem usa:** a recepção da clínica, que cadastra profissionais e pacientes e marca, remarca, cancela e conclui as consultas; e a gestão, que acompanha os números.
 
 Numa clínica pequena de bairro, a agenda fica num caderno e em conversas de WhatsApp. Pacientes são marcados no mesmo horário, no fim de semana ou em feriado, uma pessoa ocupa duas vagas da mesma especialidade e quem desmarca em cima da hora deixa a vaga perdida. A clínica também não sabe quantas consultas são canceladas nem quais especialidades têm mais procura.
 
@@ -27,24 +44,59 @@ Numa clínica pequena de bairro, a agenda fica num caderno e em conversas de Wha
 
 ## Tecnologias
 
-Java 25, Spring Boot 3.5 (Web, Validation), Spring Data JPA, PostgreSQL 16, Docker Compose, Flyway, springdoc-openapi (Swagger) e `RestClient` com a [BrasilAPI](https://brasilapi.com.br).
+| Tecnologia | Para quê |
+|---|---|
+| Java 25 e Spring Boot 3.5 (Web, Validation) | A API REST e as validações dos DTOs |
+| Spring Data JPA (Hibernate) | Entidades, Repositories, paginação (`Pageable`) e filtros (`Specification`) |
+| PostgreSQL 16 com Docker Compose | O banco, na porta 5437 |
+| Flyway | As migrations `V1` a `V3`, que criam as tabelas |
+| springdoc-openapi (Swagger) | A documentação viva em `/swagger-ui.html` |
+| `RestClient` + [BrasilAPI](https://brasilapi.com.br/docs#tag/Feriados-Nacionais) | **Carta C1:** consulta os feriados nacionais. Já vem no `spring-boot-starter-web`, sem dependência nova |
+| JUnit 5, MockMvc e embedded-postgres | Os testes automatizados (`./mvnw test`), com um PostgreSQL embutido, sem Docker |
 
 ## Limitações
 
-- Só feriados **nacionais**: estaduais e municipais não são considerados.
-- Se a BrasilAPI não responder, a marcação é aceita sem a checagem de feriado (R5). A rota de horários livres avisa com `feriadosVerificados: false`.
-- Sem autenticação, frontend ou testes automatizados.
-- Duas marcações exatamente simultâneas no mesmo horário são barradas pelo índice do banco, mas a segunda recebe `500` em vez de `400`.
+- Só feriados **nacionais**: estaduais e municipais não são considerados. A BrasilAPI lista o Carnaval como feriado nacional, e a clínica segue essa lista.
+- Se a BrasilAPI não responder, a R5 usa uma tabela local com os feriados de **data fixa** (1/1, 21/4, 1/5, 7/9, 12/10, 2/11, 15/11, 20/11 e 25/12). Os móveis (Carnaval, Sexta-feira Santa, Corpus Christi) só são barrados com a BrasilAPI no ar. A rota de horários livres avisa com `feriadosVerificados: false` e `fonteFeriados`.
+- Sem autenticação e sem frontend: as rotas são testadas pelo Swagger UI ou pelo Postman.
+- Sem fuso horário: as datas são do horário local do servidor.
 
 ## Arquitetura e entidades
 
-Controller → Service → Repository, com DTOs e Mappers. A chamada externa fica no pacote `client`.
+Controller → Service → Repository, com DTOs e Mappers. O Controller nunca recebe nem devolve uma `@Entity`: entra um `...RequestDTO` validado com `@Valid` e sai um `...ResponseDTO`. A chamada à API externa fica isolada no pacote `client`.
+
+```
+Cliente ──HTTP──> Controller ──DTO──> Service ──> Repository ──> PostgreSQL
+                                        │
+                                        └──> CalendarioService ──> FeriadoClient ──HTTP──> BrasilAPI
+```
 
 | Entidade | Representa | Relacionamento |
 |---|---|---|
-| `Profissional` | Quem atende, com especialidade e registro | `@OneToMany` com `Consulta` |
-| `Paciente` | Quem marca consulta | `@OneToMany` com `Consulta` |
-| `Consulta` | Horário marcado e seu status | `@ManyToOne` com as duas |
+| `Profissional` | Quem atende, com especialidade e registro no conselho (único) | `@OneToMany` com `Consulta` |
+| `Paciente` | Quem marca consulta: nome, e-mail e telefone | `@OneToMany` com `Consulta` |
+| `Consulta` | Um horário marcado e o seu status (`AGENDADA`, `CANCELADA` ou `REALIZADA`) | `@ManyToOne` com `Paciente` e com `Profissional` (FKs `fk_consultas_paciente` e `fk_consultas_profissional`) |
+
+Atributos, tipos e o diagrama das tabelas estão em [docs/modelo-de-dominio.md](docs/modelo-de-dominio.md).
+
+**Mapa da estrutura** (todas as classes em `src/main/java/api/`, cada uma com o comentário `CAMADA` / `RESPONSABILIDADE` / `SITUAÇÃO` no topo):
+
+| Entidade | Migration | Model | Repository | DTOs | Mapper | Service | Controller |
+|---|---|---|---|---|---|---|---|
+| Profissional | `V1__criar_profissionais.sql` | `Profissional` | `ProfissionalRepository` | `ProfissionalRequestDTO`, `ProfissionalResponseDTO` | `ProfissionalMapper` | `ProfissionalService` | `ProfissionalController` |
+| Paciente | `V2__criar_pacientes.sql` | `Paciente` | `PacienteRepository` | `PacienteRequestDTO`, `PacienteResponseDTO` | `PacienteMapper` | `PacienteService` | `PacienteController` |
+| Consulta | `V3__criar_consultas.sql` | `Consulta`, `StatusConsulta` | `ConsultaRepository` | `ConsultaRequestDTO`, `ConsultaResponseDTO` | `ConsultaMapper` | `ConsultaService` (R1 a R5) | `ConsultaController` |
+
+Todas implementadas. As outras classes do projeto:
+
+| Pacote | Classes |
+|---|---|
+| `service` | `Expediente` (R3), `CalendarioService` (R5, carta C1), `AgendaService` (horários livres, carta C1), `EstatisticaService` (aplicação prática); exceções `RegraDeNegocioException` (400), `RecursoNaoEncontradoException` (404) e as filhas `ProfissionalNaoEncontradoException`, `PacienteNaoEncontradoException` e `ConsultaNaoEncontradaException` |
+| `client` | `FeriadoClient` e `FeriadoDTO`: a chamada à BrasilAPI (carta C1) |
+| `controller` | `EstatisticaController` e `ApiExceptionHandler` (todo erro sai como `ErroDTO`) |
+| `dto` | `HorariosLivresDTO`, `EstatisticasDTO`, `PaginaDTO`, `StatusFiltro`, `ErroDTO` e `CampoErroDTO` |
+| `repository` | `Filtros`: os filtros opcionais das listagens |
+| `config` | `OpenApiConfig`: o cabeçalho do Swagger |
 
 ## Rotas
 
@@ -112,13 +164,21 @@ Sem corpo na resposta.
 
 #### `GET /profissionais/1/horarios-livres?data=2027-03-15`
 
-**Carta C1:** horários livres, considerando os feriados. Sucesso: `200`.
+**Carta C1:** horários livres do profissional no dia. Junta o expediente (R3), as consultas já agendadas (R1) e os feriados da BrasilAPI (R5). Sucesso: `200`. Erros: `400` (data ausente ou fora de `yyyy-MM-dd`) e `404`.
 
-Resposta:
+Resposta num dia útil (a lista vem só com os horários que ainda aceitam marcação, aqui encurtada):
 
 ```json
-{"profissional": {"id": 1, "nome": "Dra. Helena Martins", "especialidade": "Cardiologia", "registroProfissional": "CRM-SC 48213"}, "data": "2027-03-15", "clinicaAberta": true, "feriado": null, "feriadosVerificados": true, "horarios": ["08:00:00", "08:30:00", "09:00:00"]}
+{"profissional": {"id": 1, "nome": "Dra. Helena Martins", "especialidade": "Cardiologia", "registroProfissional": "CRM-SC 48213"}, "data": "2027-03-15", "clinicaAberta": true, "feriado": null, "feriadosVerificados": true, "fonteFeriados": "BrasilAPI", "horarios": ["08:00:00", "08:30:00", "09:00:00"]}
 ```
+
+Resposta num feriado (`GET /profissionais/1/horarios-livres?data=2027-09-07`):
+
+```json
+{"profissional": {"id": 1, "nome": "Dra. Helena Martins", "especialidade": "Cardiologia", "registroProfissional": "CRM-SC 48213"}, "data": "2027-09-07", "clinicaAberta": false, "feriado": "Independência do Brasil", "feriadosVerificados": true, "fonteFeriados": "BrasilAPI", "horarios": []}
+```
+
+Com a BrasilAPI fora do ar, a rota continua respondendo `200`, com `"feriadosVerificados": false` e `"fonteFeriados": "Tabela local de feriados fixos (BrasilAPI indisponível)"`.
 
 ### Pacientes
 
@@ -184,7 +244,7 @@ Sem corpo na resposta.
 
 #### `POST /consultas`
 
-Marca (R1, R2, R3, R5). Sucesso: `201`.
+Marca (R1, R2, R3, R5). Sucesso: `201`. Erros: `400` (campo inválido ou regra violada) e `404` (paciente ou profissional que não existe).
 
 Requisição:
 
@@ -220,7 +280,7 @@ Resposta:
 
 #### `PUT /consultas/1`
 
-Remarca (R1 a R5). Sucesso: `200`.
+Remarca (R1 a R5: o horário novo passa pelas mesmas regras da marcação, e a R4 exige 2 horas de antecedência). Sucesso: `200`.
 
 Requisição:
 
@@ -236,7 +296,7 @@ Resposta:
 
 #### `PUT /consultas/1/cancelar`
 
-Cancela (R4). Sucesso: `200`.
+Cancela (R4). O horário volta a ficar livre. Sucesso: `200`.
 
 Resposta:
 
@@ -246,7 +306,7 @@ Resposta:
 
 #### `PUT /consultas/1/concluir`
 
-Registra o atendimento. Sucesso: `200`.
+Registra o atendimento. Só uma consulta `AGENDADA` pode ser concluída. Sucesso: `200`.
 
 Resposta:
 
@@ -292,6 +352,12 @@ Resposta:
 {"status": 400, "erro": "Bad Request", "mensagem": "Parâmetro inválido ou ausente na URL", "caminho": "/consultas", "timestamp": "2027-03-01T10:00:00", "campos": []}
 ```
 
+`400`, regra de negócio barrada no cancelamento:
+
+```json
+{"status": 400, "erro": "Bad Request", "mensagem": "R4: a consulta só pode ser cancelada ou remarcada com pelo menos 2 horas de antecedência", "caminho": "/consultas/1/cancelar", "timestamp": "2027-03-01T10:00:00", "campos": []}
+```
+
 `404`, id que não existe:
 
 ```json
@@ -300,7 +366,7 @@ Resposta:
 
 ## Como executar
 
-Pré-requisitos: JDK 25, Docker Desktop aberto e Git.
+Pré-requisitos: JDK 25, Docker Desktop aberto e Git. As variáveis do banco (URL, usuário e senha, só valores locais) já estão em `src/main/resources/application.properties` e no `docker-compose.yml`: não precisa configurar nada.
 
 ```bash
 git clone https://github.com/Mateoramiro/Health-Tech.git
@@ -328,6 +394,8 @@ Para ver as regras funcionando, siga esta ordem (use uma data futura, de segunda
 5. Tente marcar o primeiro paciente com o segundo cardiologista: a **R2** barra, porque ele já tem cardiologia. Com a nutricionista, passa.
 6. Tente uma data de sábado, ou um horário como `09:15`: a **R3** barra. Em um feriado nacional (como `2027-09-07`), a **R5** barra.
 7. Cancele a primeira consulta (`PUT /consultas/{id}/cancelar`) e repita o passo 5: agora passa. A **R4** barra o cancelamento de uma consulta que começa em menos de 2 horas.
+8. Carta C1: chame `GET /profissionais/1/horarios-livres?data=2027-09-06` (dia útil, sem o horário já marcado) e `?data=2027-09-07` (feriado, clínica fechada).
+9. Veja os números em `GET /estatisticas/consultas`.
 
 Para parar: `Ctrl+C` na API e `docker compose stop` no banco. Para apagar o banco e rodar as migrations do zero: `docker compose down -v` e suba de novo.
 
@@ -355,16 +423,42 @@ $env:SPRING_DATASOURCE_URL="jdbc:postgresql://localhost:5432/healthtech"
 SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/healthtech ./mvnw spring-boot:run
 ```
 
+## Testes automatizados
+
+```bash
+./mvnw test        # Windows: .\mvnw.cmd test
+```
+
+Não precisa de Docker: os testes sobem um PostgreSQL embutido, rodam as migrations nele e chamam as rotas pelo `MockMvc`, passando por todas as camadas. São 15 testes:
+
+| Arquivo | O que prova |
+|---|---|
+| `src/test/java/api/ApiIntegracaoTest.java` | API simples (`POST`, `GET`, `GET /{id}`, `400` com a lista de campos, `404`), R1 a R5 barrando com `400`, remarcação, conclusão, remoção, horários livres, o fallback com a BrasilAPI fora do ar e as estatísticas |
+| `src/test/java/api/client/FeriadoClientTest.java` | O `FeriadoClient` com o serviço inalcançável devolve vazio, sem lançar exceção |
+
 ## Carta-desafio: C1, Elo Externo
 
-| Critério de aceite | Como foi feito |
-|---|---|
-| Consumir uma API pública real | `client/FeriadoClient` chama `GET https://brasilapi.com.br/api/feriados/v1/{ano}` com `RestClient` |
-| Tratar falha sem derrubar a aplicação | Timeout de 2 s para conectar e 3 s para ler; o erro vira log `WARN` e a API segue sem a checagem |
-| Combinar o dado externo com o próprio | `GET /profissionais/{id}/horarios-livres` cruza feriados, expediente e consultas agendadas; R5 barra a marcação |
+**Sorteada:** C1, Elo Externo (Aula 12, Integração de Serviços). **Serviço externo:** [BrasilAPI, feriados nacionais](https://brasilapi.com.br/docs#tag/Feriados-Nacionais), `GET https://brasilapi.com.br/api/feriados/v1/{ano}`. O plano está em [docs/plano-da-carta.md](docs/plano-da-carta.md).
 
-Para demonstrar a falha: troque `feriados.url` em `application.properties` por `http://localhost:9`, reinicie e chame a rota de horários livres.
+**Por que faz sentido no tema:** a clínica não atende em feriado. Antes, a recepção precisava lembrar de cada feriado (inclusive os móveis, como Carnaval e Corpus Christi) e pacientes eram marcados em dia de clínica fechada. Com a BrasilAPI, a API sabe sozinha quais dias são feriado, sem a clínica manter uma tabela que muda todo ano. Isso virou a regra **R5**.
+
+| Critério de aceite | Como foi feito | Onde está |
+|---|---|---|
+| Consumir uma API pública real via `RestClient` | `FeriadoClient` chama a BrasilAPI com o `RestClient` montado a partir do `RestClient.Builder` do Spring Boot. O endereço fica em `feriados.url`. Os feriados de cada ano ficam em cache: a BrasilAPI é chamada uma vez por ano consultado | `client/FeriadoClient.java`, `client/FeriadoDTO.java` |
+| Tratar falha sem derrubar a aplicação | Timeout de 2 s para conectar e 3 s para ler (`spring.http.client.*`). Qualquer falha (timeout, erro HTTP, fora do ar) vira log `WARN` e `Optional` vazio. O `CalendarioService` então cai para a tabela local dos feriados de data fixa (**fallback**), e a resposta avisa em `feriadosVerificados` e `fonteFeriados` | `client/FeriadoClient.java`, `service/CalendarioService.java`, teste `brasilApiForaDoArUsaATabelaLocalSemDerrubarAApi` |
+| Combinar o dado externo com o próprio | `GET /profissionais/{id}/horarios-livres` cruza o feriado (externo) com o expediente e as consultas agendadas do profissional (próprios). E `POST /consultas` e `PUT /consultas/{id}` usam o feriado na regra R5 | `service/AgendaService.java`, `service/ConsultaService.java` (`validarMarcacao`) |
+
+**Para demonstrar a falha:** troque `feriados.url` em `application.properties` por `http://localhost:9`, reinicie e chame `GET /profissionais/1/horarios-livres?data=2027-09-07`. A resposta continua `200`, com `"feriadosVerificados": false`, e o console mostra o `WARN`. Marcar em `2027-09-07` continua barrado (data fixa); em `2027-03-26` (Sexta-feira Santa, móvel), passa.
+
+## Situação do projeto
+
+Tudo o que está neste README está implementado e testado: as 3 entidades com todas as camadas, as 19 rotas, as regras R1 a R5, a carta C1 e as estatísticas. Os testes automatizados (`./mvnw test`) passam, e a rota de horários livres foi conferida contra a BrasilAPI real.
 
 ## Documentação
 
-[Modelo de domínio](docs/modelo-de-dominio.md), [contrato da API](docs/contrato-da-api.md), [plano da carta](docs/plano-da-carta.md) e [autoavaliação da Etapa 1](docs/autoavaliacao.md).
+| Documento | O que tem |
+|---|---|
+| [docs/modelo-de-dominio.md](docs/modelo-de-dominio.md) | Entidades, atributos, relacionamentos, diagrama ER e onde cada regra atua |
+| [docs/contrato-da-api.md](docs/contrato-da-api.md) | Todas as rotas, DTOs, exemplos e mensagens de erro |
+| [docs/plano-da-carta.md](docs/plano-da-carta.md) | Entrega 01 do N3: o plano da carta C1 |
+| [docs/autoavaliacao.md](docs/autoavaliacao.md) | A autoavaliação do grupo, critério por critério |

@@ -1,6 +1,7 @@
 // Define o pacote dos controllers e seus tratadores de erro.
 package api.controller;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.mapping.PropertyReferenceException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -53,6 +54,7 @@ import api.service.RegraDeNegocioException;
 // Registra esta classe para tratar exceções lançadas pelos controllers.
 // CAMADA: Controller
 // RESPONSABILIDADE: transformar exceções em respostas ErroDTO (400 e 404).
+// ROTAS ATENDIDAS: todas (erros de qualquer Controller).
 // SITUAÇÃO: implementada.
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -96,7 +98,6 @@ public class ApiExceptionHandler {
                 "Corpo da requisição inválido: confira o JSON e o formato das datas (yyyy-MM-ddTHH:mm:ss)", request, List.of());
     }
 
-    // Monta o ErroDTO e a resposta HTTP -- um lugar só, igual a um mapper.
     // Parâmetro da URL ausente, com tipo errado, ou ?sort= com campo que não existe.
     @ExceptionHandler({ MissingServletRequestParameterException.class, MethodArgumentTypeMismatchException.class,
             PropertyReferenceException.class })
@@ -104,6 +105,25 @@ public class ApiExceptionHandler {
         return responder(HttpStatus.BAD_REQUEST, "Parâmetro inválido ou ausente na URL", request, List.of());
     }
 
+    // 400 de restrição do banco: duas requisições chegaram juntas e as duas
+    // passaram pela checagem do Service antes de uma gravar. Quem barra a segunda
+    // é o índice único (R1) ou o UNIQUE do registro profissional, e o cliente
+    // recebe 400 com a regra -- não um 500.
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErroDTO> tratarRestricaoDoBanco(DataIntegrityViolationException e, HttpServletRequest request) {
+        String detalhe = String.valueOf(e.getMostSpecificCause().getMessage());
+        String mensagem;
+        if (detalhe.contains("uk_consultas_profissional_horario")) {
+            mensagem = "R1: o profissional já tem uma consulta agendada nesse horário";
+        } else if (detalhe.contains("registro_profissional")) {
+            mensagem = "Já existe um profissional com esse registro";
+        } else {
+            mensagem = "O pedido conflita com dados já gravados";
+        }
+        return responder(HttpStatus.BAD_REQUEST, mensagem, request, List.of());
+    }
+
+    // Monta o ErroDTO e a resposta HTTP -- um lugar só, igual a um mapper.
     private ResponseEntity<ErroDTO> responder(HttpStatus status, String mensagem, HttpServletRequest request,
                                               List<CampoErroDTO> campos) {
         // getReasonPhrase(): "Not Found", "Bad Request"... O timestamp é cortado

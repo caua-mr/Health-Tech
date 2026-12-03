@@ -31,7 +31,8 @@ import api.dto.PacienteResponseDTO;
 import api.service.PacienteService;
 
 // CAMADA: Controller
-// RESPONSABILIDADE: rotas de /pacientes.
+// RESPONSABILIDADE: rotas de /pacientes: recebe o DTO, chama o PacienteService e devolve o DTO de saída.
+// ROTAS ATENDIDAS: POST /pacientes, GET /pacientes, GET /pacientes/{id}, PUT /pacientes/{id} e DELETE /pacientes/{id}.
 // SITUAÇÃO: implementada.
 @Tag(name = "Pacientes", description = "Cadastro e consulta de pacientes")
 @RestController
@@ -87,8 +88,14 @@ public class PacienteController {
     }
 
     @Operation(summary = "Remove um paciente", description = "Não é possível remover quem já tem consultas.")
+    @ApiResponse(responseCode = "204", description = "Paciente removido")
+    @ApiResponse(responseCode = "400", description = "O paciente tem consultas registradas",
+            content = @Content(schema = @Schema(implementation = ErroDTO.class)))
+    @ApiResponse(responseCode = "404", description = "Não existe paciente com esse id",
+            content = @Content(schema = @Schema(implementation = ErroDTO.class)))
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> remover(@PathVariable Long id) {
+    public ResponseEntity<Void> remover(
+            @Parameter(description = "Id do paciente", example = "1") @PathVariable Long id) {
         service.remover(id);
         return ResponseEntity.noContent().build();
     }

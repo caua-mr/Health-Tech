@@ -13,7 +13,9 @@ import api.repository.ConsultaRepository;
 import api.repository.Filtros;
 
 // CAMADA: Service
-// RESPONSABILIDADE: agregar as consultas por status e especialidade.
+// RESPONSABILIDADE: agregar as consultas por status e especialidade (aplicação prática).
+// REGRAS: nenhuma; só lê as consultas.
+// ROTAS ATENDIDAS: GET /estatisticas/consultas.
 // SITUAÇÃO: implementada.
 @Service
 public class EstatisticaService {
